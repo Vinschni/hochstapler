@@ -1,5 +1,6 @@
-import random
 import math
+import random
+import cairosvg
 
 def generate_hochstapler_board():
     """Generate an SVG board game map for Hochstapler (Stacker) game"""
@@ -9,39 +10,102 @@ def generate_hochstapler_board():
     width = 793.7
     height = 1122.5
     
-    # Define the path spaces with their actions
-    # Positive numbers = add blocks, negative = remove blocks, 0 = special spaces
-    path_spaces = [
-        ("START", "start"),
-        ("+2", 2), ("+1", 1), ("+3", 3), ("-1", -1),
-        ("+2", 2), ("+1", 1), ("+2", 2), ("+3", 3),
-        ("-2", -2), ("+1", 1), ("+4", 4), ("+2", 2),
-        ("+1", 1), ("-1", -1), ("+3", 3), ("+2", 2),
-        ("+1", 1), ("-2", -2), ("+2", 2), ("+3", 3),
-        ("+1", 1), ("+2", 2), ("-1", -1), ("+3", 3),
-        ("+2", 2), ("+1", 1), ("+4", 4), ("-2", -2),
-        ("+3", 3), ("ZIEL", "goal")
-    ]
+    # CONFIGURABLE SETTINGS
+    path_length = 40  # Change this number to adjust path length
     
-    # Calculate path positions in a winding snake pattern
-    margin = 60
-    space_size = 70
-    spaces_per_row = 6
-    rows_needed = math.ceil(len(path_spaces) / spaces_per_row)
+    # Generate completely random path spaces
+    def generate_random_path(length):
+        # Pool of all possible values - balanced for good gameplay
+        possible_values = [
+            1, 1, 1, 1, 1, 1,      # 6 x +1
+            2, 2, 2, 2,            # 4 x +2
+            3, 3,                  # 2 x +3
+            4,                     # 1 x +4
+            -1, -1, -1, -1,        # 4 x -1
+            -2, -2, -2,            # 3 x -2
+            -3, -3,                # 2 x -3
+            -4                     # 1 x -4
+        ]
+        
+        path = []
+        for _ in range(length):
+            value = random.choice(possible_values)
+            path.append(value)
+        
+        return path
+    
+    # Generate the random path
+    values = generate_random_path(path_length)
+    
+    # Create path_spaces with start, generated values, and goal
+    path_spaces = [("START", "start")]
+    for value in values:
+        label = f"+{value}" if value > 0 else str(value)
+        path_spaces.append((label, value))
+    path_spaces.append(("ZIEL", "goal"))
+    
+    # Calculate positions in a rectangular spiral
+    margin = 80
+    space_size = 60
+    spacing = 50  # Space between individual game pieces along the path
+    spiral_spacing = 100  # Space between different spiral layers/rings
     
     positions = []
-    for i, (label, value) in enumerate(path_spaces):
-        row = i // spaces_per_row
-        col = i % spaces_per_row
-        
-        # Snake pattern: reverse direction on odd rows
-        if row % 2 == 1:
-            col = spaces_per_row - 1 - col
-        
-        x = margin + col * (space_size + 20)
-        y = margin + row * (space_size + 30)
-        
-        positions.append((x, y, label, value))
+    
+    # Create rectangular spiral from outside to inside
+    top = margin
+    left = margin
+    bottom = height - margin - space_size
+    right = width - margin - space_size
+    
+    direction = 0  # 0=right, 1=down, 2=left, 3=up
+    x, y = left, top
+    space_idx = 0
+    
+    while space_idx < len(path_spaces) and top <= bottom and left <= right:
+        if direction == 0:  # Moving right
+            while x <= right and space_idx < len(path_spaces):
+                label, value = path_spaces[space_idx]
+                positions.append((x, y, label, value))
+                space_idx += 1
+                x += space_size + spacing
+            x -= space_size + spacing
+            y += spiral_spacing
+            top += spiral_spacing
+            direction = 1
+            
+        elif direction == 1:  # Moving down
+            while y <= bottom and space_idx < len(path_spaces):
+                label, value = path_spaces[space_idx]
+                positions.append((x, y, label, value))
+                space_idx += 1
+                y += space_size + spacing
+            y -= space_size + spacing
+            x -= spiral_spacing
+            right -= spiral_spacing
+            direction = 2
+            
+        elif direction == 2:  # Moving left
+            while x >= left and space_idx < len(path_spaces):
+                label, value = path_spaces[space_idx]
+                positions.append((x, y, label, value))
+                space_idx += 1
+                x -= space_size + spacing
+            x += space_size + spacing
+            y -= spiral_spacing
+            bottom -= spiral_spacing
+            direction = 3
+            
+        elif direction == 3:  # Moving up
+            while y >= top and space_idx < len(path_spaces):
+                label, value = path_spaces[space_idx]
+                positions.append((x, y, label, value))
+                space_idx += 1
+                y -= space_size + spacing
+            y += space_size + spacing
+            x += spiral_spacing
+            left += spiral_spacing
+            direction = 0
     
     # Start building SVG
     svg_parts = []
@@ -49,11 +113,10 @@ def generate_hochstapler_board():
     svg_parts.append(f'<svg width="{width}" height="{height}" xmlns="http://www.w3.org/2000/svg">')
     
     # Background
-    svg_parts.append(f'<rect width="{width}" height="{height}" fill="#FFF8DC"/>')
+    svg_parts.append(f'<rect width="{width}" height="{height}" fill="white"/>')
     
     # Title
-    svg_parts.append(f'<text x="{width/2}" y="35" font-family="Arial, sans-serif" font-size="32" font-weight="bold" text-anchor="middle" fill="#2C3E50">HOCHSTAPLER</text>')
-    svg_parts.append(f'<text x="{width/2}" y="55" font-family="Arial, sans-serif" font-size="14" text-anchor="middle" fill="#7F8C8D">(Stacker - Build the Highest Tower!)</text>')
+    svg_parts.append(f'<text x="{width/2}" y="45" font-family="Arial, sans-serif" font-size="36" font-weight="bold" text-anchor="middle" fill="#2C3E50">HOCHSTAPLER</text>')
     
     # Draw connecting lines between spaces
     svg_parts.append('<g id="paths">')
@@ -87,67 +150,50 @@ def generate_hochstapler_board():
             text_color = "#2C3E50"
         
         # Draw space
-        svg_parts.append(f'<rect x="{x}" y="{y}" width="{space_size}" height="{space_size}" rx="10" fill="{fill_color}" stroke="#34495E" stroke-width="3"/>')
+        svg_parts.append(f'<rect x="{x}" y="{y}" width="{space_size}" height="{space_size}" rx="8" fill="{fill_color}" stroke="#34495E" stroke-width="3"/>')
         
         # Add space number in corner
         if value != "start" and value != "goal":
-            svg_parts.append(f'<text x="{x + 8}" y="{y + 16}" font-family="Arial, sans-serif" font-size="10" fill="{text_color}" opacity="0.7">{i}</text>')
+            svg_parts.append(f'<text x="{x + 6}" y="{y + 14}" font-family="Arial, sans-serif" font-size="9" fill="{text_color}" opacity="0.6">{i}</text>')
         
         # Add label
         if value == "start" or value == "goal":
-            svg_parts.append(f'<text x="{x + space_size/2}" y="{y + space_size/2 + 8}" font-family="Arial, sans-serif" font-size="18" font-weight="bold" text-anchor="middle" fill="{text_color}">{label}</text>')
+            svg_parts.append(f'<text x="{x + space_size/2}" y="{y + space_size/2 + 7}" font-family="Arial, sans-serif" font-size="16" font-weight="bold" text-anchor="middle" fill="{text_color}">{label}</text>')
         else:
-            # Draw block icon for positive numbers
-            if isinstance(value, int) and value > 0:
-                svg_parts.append(f'<rect x="{x + space_size/2 - 12}" y="{y + 15}" width="24" height="20" rx="2" fill="white" opacity="0.3" stroke="white" stroke-width="2"/>')
-            
-            svg_parts.append(f'<text x="{x + space_size/2}" y="{y + space_size/2 + 12}" font-family="Arial, sans-serif" font-size="28" font-weight="bold" text-anchor="middle" fill="{text_color}">{label}</text>')
+            svg_parts.append(f'<text x="{x + space_size/2}" y="{y + space_size/2 + 10}" font-family="Arial, sans-serif" font-size="24" font-weight="bold" text-anchor="middle" fill="{text_color}">{label}</text>')
     
     svg_parts.append('</g>')
-    
-    # Legend
-    legend_y = height - 140
-    svg_parts.append(f'<rect x="40" y="{legend_y}" width="300" height="120" rx="10" fill="white" stroke="#34495E" stroke-width="2"/>')
-    svg_parts.append(f'<text x="190" y="{legend_y + 25}" font-family="Arial, sans-serif" font-size="16" font-weight="bold" text-anchor="middle" fill="#2C3E50">Legend</text>')
-    
-    # Legend items
-    legend_items = [
-        (60, legend_y + 50, "#3498DB", "+N: Add N blocks"),
-        (60, legend_y + 75, "#E74C3C", "-N: Remove N blocks"),
-        (60, legend_y + 100, "#2ECC71", "START: Begin here")
-    ]
-    
-    for lx, ly, color, text in legend_items:
-        svg_parts.append(f'<rect x="{lx}" y="{ly - 12}" width="20" height="20" rx="3" fill="{color}"/>')
-        svg_parts.append(f'<text x="{lx + 30}" y="{ly + 3}" font-family="Arial, sans-serif" font-size="12" fill="#2C3E50">{text}</text>')
-    
-    # Instructions
-    instructions_y = height - 140
-    instructions_x = 380
-    svg_parts.append(f'<rect x="{instructions_x}" y="{instructions_y}" width="370" height="120" rx="10" fill="white" stroke="#34495E" stroke-width="2"/>')
-    svg_parts.append(f'<text x="{instructions_x + 185}" y="{instructions_y + 25}" font-family="Arial, sans-serif" font-size="16" font-weight="bold" text-anchor="middle" fill="#2C3E50">How to Play</text>')
-    
-    instructions = [
-        "1. Roll dice and move your piece",
-        "2. Follow the space instructions",
-        "3. Build your LEGO tower higher!",
-        "4. Highest tower at ZIEL wins!"
-    ]
-    
-    for idx, instruction in enumerate(instructions):
-        svg_parts.append(f'<text x="{instructions_x + 20}" y="{instructions_y + 50 + idx * 18}" font-family="Arial, sans-serif" font-size="11" fill="#2C3E50">{instruction}</text>')
     
     svg_parts.append('</svg>')
     
     return '\n'.join(svg_parts)
 
+def convert_svg_to_pdf(svg_content, output_filename):
+    """Convert SVG content to PDF using CairoSVG"""
+    try:
+        cairosvg.svg2pdf(bytestring=svg_content.encode('utf-8'), write_to=output_filename)
+        return True
+    except Exception as e:
+        print(f"Error converting to PDF: {e}")
+        return False
+
 # Generate the board
 svg_content = generate_hochstapler_board()
 
-# Save to file
-with open('hochstapler_board.svg', 'w', encoding='utf-8') as f:
+# Save SVG file
+svg_filename = 'hochstapler_board.svg'
+pdf_filename = 'hochstapler_board.pdf'
+
+with open(svg_filename, 'w', encoding='utf-8') as f:
     f.write(svg_content)
 
 print("Board game map generated successfully!")
-print("File saved as: hochstapler_board.svg")
-print("Size: A4 (210mm x 297mm)")
+print(f"SVG file saved as: {svg_filename}")
+
+# Convert to PDF
+if convert_svg_to_pdf(svg_content, pdf_filename):
+    print(f"PDF file saved as: {pdf_filename}")
+    print("Size: A4 (210mm x 297mm)")
+else:
+    print("PDF conversion failed. SVG file is still available.")
+    print("To convert manually: Open hochstapler_board.svg in a browser and print to PDF")
